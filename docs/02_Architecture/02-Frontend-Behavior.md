@@ -1,7 +1,7 @@
 # Frontend Behavior
 
 Status: Draft
-Evidence basis: carried forward from the earlier Frontend Integration Guide and Project Status as committed on the `draft` branch. Frontend source and test source were not read, and nothing was executed. Statements are Reported, not Read. Where the earlier documents disagreed, the later one was used.
+Evidence basis: carried forward from the earlier Frontend Integration Guide and Project Status as committed on the `draft` branch. The frontend source was not read in full and nothing was executed. A text search of the committed frontend source at commit f5b9d36 (output supplied by the owner) confirmed that the frontend still calls `POST /conversations` at startup and for New conversation. All other statements are Reported, not Read. Where the earlier documents disagreed, the later one was used.
 Owner: Project maintainer
 
 ## Authority statement
@@ -18,7 +18,7 @@ The React interface is built with assistant-ui primitives and an external-store 
 
 Each fresh page load, including a browser refresh, opens a blank conversation. No memory is selected on startup. A refresh is not a cancellation and does not stop a request that is in progress.
 
-Whether the frontend still calls `POST /conversations` at startup is not established. Backend behavior is in the Prototype Reference.
+The frontend creates the startup conversation by calling `POST /conversations`, and calls it again whenever New conversation is used. The backend can defer creating a conversation until the first exchange is saved, but the frontend does not use that yet, so an empty conversation is still created at startup and on New conversation. Backend behavior is in the Prototype Reference.
 
 The in-page Refresh saved history action reloads the open conversation and does not create a new one. There is no automatic reopening of the last conversation.
 
@@ -42,7 +42,7 @@ After a known terminal outcome, navigation between conversations stays blocked u
 
 - The sidebar lists saved conversations by filter: all, ungrouped or a project.
 - A saved conversation is reopened explicitly through the history endpoint.
-- A new conversation inherits a project only when it is created from that project's selected view. Changing the filter does not move the current conversation.
+- A new conversation inherits a project only when it is created from that project's selected view. The frontend creates the conversation first and then sets its project with a separate project call. Changing the filter does not move the current conversation.
 - Membership is changed explicitly, including removal to Ungrouped.
 - Conversation-list results are tied to the filter that produced them. Switching filters hides the earlier results until the new request succeeds. A failed request shows the error and a retry control. Late responses are ignored.
 - The open conversation session is keyed by conversation ID.

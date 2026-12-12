@@ -1,7 +1,7 @@
 # Development Guide
 
 Status: Draft
-Evidence basis: read from `requirements.txt`, `frontend/package.json`, `.gitignore` and the committed code on the `draft` branch at commit f5b9d3600b3444306b679f1ed6d92127c00c9f6a. Setup commands not previously recorded in the repository are standard commands and have not been executed for this document.
+Evidence basis: read from `requirements.txt`, `frontend/package.json`, `.gitignore` and the committed code on the `draft` branch at commit f5b9d3600b3444306b679f1ed6d92127c00c9f6a. Tool versions and the line-ending setting are from command output supplied by the owner on 2026-12-12. Setup commands not previously recorded in the repository are standard commands and have not been executed for this document.
 Owner: Project maintainer
 
 ## Purpose
@@ -17,14 +17,15 @@ Single source for how to set up, run, check and test the application locally.
 
 ## Prerequisites
 
-| Item | Requirement |
+The repository does not declare minimum versions. These are the versions observed in use on 2026-12-12.
+
+| Item | Observed |
 |---|---|
 | Operating system | Windows |
-| Python | Required version not recorded in the repository |
-| Node.js and npm | Required version not recorded in the repository |
-| Ollama | Installed and running locally, with the model named in the Prototype Reference available |
-
-Record the versions in use here once verified from command output.
+| Python | 3.11.6 |
+| Node.js | v24.18.0 |
+| npm | 12.0.1 |
+| Ollama | Client 0.40.21, installed and running locally, with the model named in the Prototype Reference available |
 
 ## Dependencies
 
@@ -83,12 +84,16 @@ Whitespace check before committing:
 git diff --check
 ```
 
-Results of these checks and of the navigation-guard Node tests are recorded in the Validation Log. The command for the navigation-guard Node tests is not defined in `package.json` and is not recorded here.
+Results of these checks and of the navigation-guard Node tests are recorded in the Validation Log. The navigation-guard test file is `frontend/tests/sessionNavigation.test.mjs`. The command for running it is not defined in `package.json` and is not recorded here.
 
 ## Branches and tags
 
 - `main` is the known-good state. `draft` is the validation branch where work is reviewed before it is merged to `main`.
 - Source checkpoints are Git tags. The list is in Project Status, and what they do not protect is in Data and Recovery.
+
+## Line endings
+
+Files are stored in the repository with LF line endings. On Windows, Git can convert them to CRLF in the working tree when `core.autocrlf` is `true`, which is the setting observed on 2026-12-12. Do not change line endings by hand.
 
 ## If a step fails
 

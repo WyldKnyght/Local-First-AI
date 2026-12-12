@@ -1,7 +1,7 @@
 # Validation Log
 
 Status: Draft
-Evidence basis: carried forward from the earlier Frontend Integration Guide and Project Status as committed on the `draft` branch, plus the code review recorded below. No entry was re-run for this document. Frontend source and test source were not read.
+Evidence basis: carried forward from the earlier Frontend Integration Guide and Project Status as committed on the `draft` branch, the commit message of f5b9d36, and the code review recorded below. No entry was re-run for this document. Frontend source and test source were not read in full.
 Owner: Project maintainer
 
 ## Authority statement
@@ -85,9 +85,14 @@ Reported local checks only: 23 isolated backend tests (14 streaming and cancella
 
 Reported local checks only: lint passed, the frontend build passed with a nonfatal warning (586.48 kB) and the five navigation-guard tests passed. No browser or component-level test was run.
 
+### 2026-12-12 Backend tests at deferred conversation creation (Reported)
+
+The commit message of f5b9d36 reports that 35 backend tests passed using `python -m unittest discover -s tests -p test*.py`. The same message records that the browser acceptance pass had not been run on any version and that the frontend had not been updated for deferred creation. The output was not retained.
+
 ## No validation result recorded
 
-- Deferred conversation creation. The backend code was read and no test or browser result is recorded.
+- Deferred conversation creation in a browser. Backend tests are reported passing, and the frontend does not use deferred creation yet.
 - Project, saved-conversation navigation and filter isolation behavior in a browser.
+- The four scope tests in the navigation-guard test file: default scope, membership, scope validity and fresh conversation.
 - Backend restore. See the restore test record in Data and Recovery.
 - Access from other devices on the network.

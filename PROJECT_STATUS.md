@@ -1,7 +1,7 @@
 # Project Status
 
 Status: Draft
-Evidence basis: carried forward from the earlier Project Status (dated 2026-11-02) and the backend code read for the Prototype Reference. Nothing was executed for this document. Frontend source was not read.
+Evidence basis: carried forward from the earlier Project Status (dated 2026-11-02), the backend code read for the Prototype Reference, and a text search of the committed frontend source at commit f5b9d36 whose output the owner supplied. The rest of the frontend source was not read. Nothing was executed for this document.
 Owner: Project maintainer
 
 ## Authority statement
@@ -25,7 +25,6 @@ Status as of 2026-12-12. Whether each has been validated is recorded in the Vali
 - Blank conversation on each fresh page load.
 - Named projects, with each conversation in zero or one project.
 - Saved-conversation listing and explicit reopening.
-- Conversation creation deferred until the first exchange is saved. Read from backend code only.
 
 ## Not implemented
 
@@ -33,6 +32,7 @@ Tasks, shared project context, search, attachments, voice, model selection, auth
 
 ## Current limitations
 
+- Empty conversation rows are still created. The backend can defer creation until the first exchange is saved, but the frontend still calls `POST /conversations` at startup and on New conversation.
 - The `num_predict` limit bounds output, and some longer answers ended mid-sentence. This is a plausible cause, not a diagnosis.
 - Cancellation and status coordination is in memory and single-process. A backend restart loses active and retained request state.
 - Closing the upstream connection does not guarantee that Ollama stopped computing.

@@ -34,6 +34,14 @@ These documents stay at the repository root.
 | Project Status | `PROJECT_STATUS.md` | Current capabilities, limitations and checkpoints | Draft |
 | Frontend Integration Guide | `FRONTEND_INTEGRATION_README.md` | Replaced by the documents named in its text | Superseded |
 
+## Files that are not application documentation
+
+| Path | What it is |
+|---|---|
+| `LICENSE` | Licence text |
+| `frontend/THIRD_PARTY_NOTICES.txt` | Third-party notices referenced by the frontend source |
+| `frontend/README.md` | Unmodified Vite template text |
+
 ## Rename and supersession record
 
 | Document | Change | Successors |
