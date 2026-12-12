@@ -221,3 +221,6 @@ __marimo__/
 
 # Local private application data
 data/
+
+# Personal Dev Resources
+.myfiles/

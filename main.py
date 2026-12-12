@@ -7,6 +7,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from uuid import UUID
 
 import httpx
@@ -77,10 +78,19 @@ class ChatRequest(BaseModel):
     conversation_id: UUID
     message: str = Field(min_length=1, max_length=2000)
     memory_key: str | None = Field(default=None, max_length=64)
+    project_id: UUID | None = None
 
 
 class StreamChatRequest(ChatRequest):
     request_id: UUID
+
+
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class ConversationProjectUpdate(BaseModel):
+    project_id: UUID | None
 
 
 @dataclass
@@ -198,6 +208,79 @@ async def get_conversation(conversation_id: UUID):
     }
 
 
+@app.get("/projects")
+async def list_projects():
+    return storage.list_projects()
+
+
+@app.post("/projects")
+async def create_project(request: ProjectCreate):
+    name = request.name.strip()
+    if not name:
+        raise HTTPException(
+            status_code=422,
+            detail="Project name cannot be blank.",
+        )
+
+    try:
+        return storage.create_project(name)
+    except sqlite3.IntegrityError:
+        raise HTTPException(
+            status_code=409,
+            detail="A project with that name already exists.",
+        ) from None
+
+
+@app.get("/conversations")
+async def list_conversations(
+    scope: Literal["all", "ungrouped", "project"] = "all",
+    project_id: UUID | None = None,
+):
+    if scope == "project" and project_id is None:
+        raise HTTPException(
+            status_code=422,
+            detail="project_id is required for the project scope.",
+        )
+    if scope != "project" and project_id is not None:
+        raise HTTPException(
+            status_code=422,
+            detail="project_id is only valid for the project scope.",
+        )
+
+    try:
+        return storage.list_conversations(
+            scope,
+            str(project_id) if project_id is not None else None,
+        )
+    except storage.ProjectNotFound:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found.",
+        ) from None
+
+
+@app.put("/conversations/{conversation_id}/project")
+async def update_conversation_project(
+    conversation_id: UUID,
+    request: ConversationProjectUpdate,
+):
+    try:
+        return storage.assign_conversation_project(
+            str(conversation_id),
+            str(request.project_id) if request.project_id is not None else None,
+        )
+    except storage.ConversationNotFound:
+        raise HTTPException(
+            status_code=404,
+            detail="Conversation not found.",
+        ) from None
+    except storage.ProjectNotFound:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found.",
+        ) from None
+
+
 @app.post("/chat")
 async def chat(request: ChatRequest):
     async with chat_lock:
@@ -242,11 +325,20 @@ async def chat(request: ChatRequest):
             ) from None
 
         try:
-            storage.save_exchange(
-                cid,
-                message,
-                reply,
-            )
+            if request.project_id is None:
+                storage.save_exchange(cid, message, reply)
+            else:
+                storage.save_exchange(
+                    cid,
+                    message,
+                    reply,
+                    project_id=str(request.project_id),
+                )
+        except storage.ProjectNotFound:
+            raise HTTPException(
+                status_code=404,
+                detail="Project not found.",
+            ) from None
         except sqlite3.Error:
             raise HTTPException(
                 status_code=500,
@@ -274,13 +366,21 @@ def prepare_chat(request: ChatRequest, *, stream: bool):
             detail="Message cannot be blank.",
         )
 
-    if not storage.conversation_exists(cid):
-        raise HTTPException(
-            status_code=404,
-            detail="Conversation not found.",
-        )
-
-    history = storage.get_messages(cid)
+    conversation_exists = storage.conversation_exists(cid)
+    if not conversation_exists:
+        # TODO: Preserve deferred first-save handling as the intended conversation lifecycle.
+        # WHY: First-send inference must run for an id that has no database row yet; the row is created only if the first save succeeds.
+        # NOW: Use empty history and validate project membership before the first successful save.
+        if request.project_id is not None:
+            project_id = str(request.project_id)
+            if not storage.project_exists(project_id):
+                raise HTTPException(
+                    status_code=404,
+                    detail="Project not found.",
+                )
+        history = []
+    else:
+        history = storage.get_messages(cid)
     used_memory = []
     messages = [
         {
@@ -366,13 +466,27 @@ class ExplicitStreamCancellation(Exception):
     pass
 
 
-async def commit_stream_reply(state, conversation_id, message, reply, used_memory):
+async def commit_stream_reply(state, conversation_id, message, reply, used_memory, project_id=None):
     async with state.decision_lock:
         if state.cancel_requested:
             return {"status": "cancelled", "saved": False}
         state.phase = "committing"
         try:
-            storage.save_exchange(conversation_id, message, reply)
+            if project_id is None:
+                storage.save_exchange(conversation_id, message, reply)
+            else:
+                storage.save_exchange(
+                    conversation_id,
+                    message,
+                    reply,
+                    project_id=project_id,
+                )
+        except storage.ProjectNotFound:
+            outcome = {
+                "status": "save_error",
+                "saved": False,
+                "detail": "Project not found.",
+            }
         except sqlite3.Error:
             outcome = {
                 "status": "save_error",
@@ -479,6 +593,7 @@ async def chat_stream(request: StreamChatRequest):
                                 message,
                                 reply,
                                 used_memory,
+                                project_id=str(request.project_id) if request.project_id is not None else None,
                             )
                     except ExplicitStreamCancellation:
                         outcome = {"status": "cancelled", "saved": False}

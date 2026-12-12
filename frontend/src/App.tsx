@@ -6,6 +6,15 @@ import {
   ThreadPrimitive, useExternalStoreRuntime,
 } from "@assistant-ui/react";
 import type { AppendMessage, ThreadMessageLike } from "@assistant-ui/react";
+import {
+  DEFAULT_CONVERSATION_SCOPE,
+  freshConversationForScope,
+  isConversationScope,
+  projectIdForConversationScope,
+  projectScope,
+  SessionNavigationGuard,
+} from "./sessionNavigation";
+import type { ConversationScope } from "./sessionNavigation";
 
 type StoredMessage = {
   id: number;
@@ -15,6 +24,13 @@ type StoredMessage = {
 };
 type Conversation = { conversation_id: string; messages: StoredMessage[] };
 type Created = { conversation_id: string };
+type Project = { id: string; name: string; created_at: string };
+type ConversationSummary = {
+  conversation_id: string;
+  project_id: string | null;
+  created_at: string;
+  last_message_at: string;
+};
 type MemoryRecord = {
   id: number;
   memory_key: string;
@@ -367,10 +383,12 @@ function AssistantMessage() {
     <div className="assistant-text"><MessagePrimitive.Parts /></div>
   </MessagePrimitive.Root>;
 }
-function ChatSession({ conversationId, onBusyChange, selectedMemoryKey }: {
+function ChatSession({ conversationId, onBusyChange, selectedMemoryKey, navigationGuard, onConversationSaved }: {
   conversationId: string;
   onBusyChange: (busy: boolean) => void;
   selectedMemoryKey: string | null;
+  navigationGuard: SessionNavigationGuard;
+  onConversationSaved: () => void;
 }) {
   const [messages, setMessages] = useState<StoredMessage[]>([]);
   const [pending, setPending] = useState<PendingExchange | null>(null);
@@ -384,16 +402,23 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey }: {
   const [lastMemoryUsed, setLastMemoryUsed] = useState<MemoryRecord[] | null>(null);
   const activeStream = useRef<ActiveStream | null>(null);
   const requestInFlight = useRef(false);
+  const reportBusy = useCallback((operationBusy: boolean) => {
+    navigationGuard.setOperationBusy(operationBusy);
+    onBusyChange(navigationGuard.isBlocked());
+  }, [navigationGuard, onBusyChange]);
 
   const reconcileHistory = useCallback(async () => {
-    const data = await api<Conversation>(`/conversations/${conversationId}`);
+    const data = await navigationGuard.reconcile(() =>
+      api<Conversation>(`/conversations/${conversationId}`),
+    );
     setMessages(data.messages);
     setLoadFailed(false);
-  }, [conversationId]);
+  }, [conversationId, navigationGuard]);
 
   const applyTerminalOutcome = useCallback(async (session: ActiveStream, outcome: StreamOutcome) => {
     if (outcome.request_id !== session.requestId || !isTerminalOutcome(outcome) || session.terminalHandled) return;
     session.terminalHandled = true;
+    navigationGuard.requireHistoryReconciliation();
     setRunning(false);
     setStreamRegistered(false);
     if (outcome.status === "cancelled") {
@@ -417,6 +442,7 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey }: {
     } else if (outcome.status === "completed" && outcome.saved === true) {
       setPending({ ...session.exchange, status: "confirmed" });
       setLastMemoryUsed(outcome.memory_used ?? []);
+      onConversationSaved();
       try {
         await reconcileHistory();
         setPending((current) => current?.user.id === session.exchange.user.id ? null : current);
@@ -442,14 +468,14 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey }: {
     }
     if (activeStream.current === session) activeStream.current = null;
     requestInFlight.current = false;
-    onBusyChange(false);
-  }, [onBusyChange, reconcileHistory]);
+    reportBusy(false);
+  }, [navigationGuard, onConversationSaved, reportBusy, reconcileHistory]);
 
   const refreshHistory = useCallback(async () => {
     if (requestInFlight.current) return;
     requestInFlight.current = true;
     setRefreshing(true);
-    onBusyChange(true);
+    reportBusy(true);
     try {
       await reconcileHistory();
       if (pending?.status === "cancelled") {
@@ -468,9 +494,9 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey }: {
     } finally {
       requestInFlight.current = false;
       setRefreshing(false);
-      onBusyChange(false);
+      reportBusy(false);
     }
-  }, [onBusyChange, pending, reconcileHistory]);
+  }, [reportBusy, pending, reconcileHistory]);
 
   const checkRequestStatus = useCallback(async () => {
     const session = activeStream.current;
@@ -485,20 +511,20 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey }: {
       } else if (outcome.status === "unknown") {
         setPending({ ...session.exchange, status: "unknown" });
         setError("The backend no longer has this request's outcome. Do not retry until its result can be established.");
-        onBusyChange(true);
+        reportBusy(true);
       } else {
         setStreamRegistered(outcome.status === "active" || outcome.status === "cancelling");
         setPending({ ...session.exchange, status: "unknown" });
         setError("The request is still active or stopping. Check its status again before retrying.");
-        onBusyChange(true);
+        reportBusy(true);
       }
     } catch (problem) {
       if (session.terminalHandled) return;
       setPending({ ...session.exchange, status: "unknown" });
       setError(`Request outcome is unknown; status lookup failed: ${errorText(problem)}`);
-      onBusyChange(true);
+      reportBusy(true);
     }
-  }, [applyTerminalOutcome, onBusyChange]);
+  }, [applyTerminalOutcome, reportBusy]);
 
   const stopRequest = useCallback(async () => {
     const session = activeStream.current;
@@ -534,12 +560,12 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey }: {
           setError(errorText(problem));
         }
       } finally {
-        if (active) { setLoading(false); onBusyChange(false); }
+        if (active) { setLoading(false); reportBusy(false); }
       }
     }
     void load();
     return () => { active = false; };
-  }, [conversationId, onBusyChange]);
+  }, [conversationId, reportBusy]);
 
   const onNew = useCallback(async (message: AppendMessage) => {
     const text = message.content.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n").trim();
@@ -565,7 +591,7 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey }: {
     setLastMemoryUsed(null);
     setStreamRegistered(false);
     setRunning(true);
-    onBusyChange(true);
+    reportBusy(true);
     try {
       const outcome = await streamChat(conversationId, requestId, text, selectedMemoryKey, session.controller, () => {
         session.registered = true;
@@ -585,10 +611,10 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey }: {
         setStreamRegistered(false);
         setPending({ ...session.exchange, status: "unknown" });
         setError(`Request outcome is unknown: ${errorText(problem)} Check backend status before retrying.`);
-        onBusyChange(true);
+        reportBusy(true);
       }
     }
-  }, [applyTerminalOutcome, conversationId, loading, loadFailed, onBusyChange, pending, selectedMemoryKey]);
+  }, [applyTerminalOutcome, conversationId, loading, loadFailed, reportBusy, pending, selectedMemoryKey]);
 
   const displayMessages: (StoredMessage | PendingMessage)[] = [
     ...messages,
@@ -658,12 +684,181 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey }: {
   );
 }
 
+function ProjectNavigation({
+  projects,
+  scope,
+  conversations,
+  currentConversationId,
+  currentProjectId,
+  currentConversationSaved,
+  busy,
+  projectName,
+  creatingProject,
+  projectsLoading,
+  projectsError,
+  conversationsLoading,
+  conversationsError,
+  actionError,
+  membershipBusy,
+  onProjectNameChange,
+  onCreateProject,
+  onRefreshProjects,
+  onScopeChange,
+  onNewConversation,
+  onOpenConversation,
+  onMembershipChange,
+  onRefreshConversations,
+}: {
+  projects: Project[];
+  scope: ConversationScope;
+  conversations: ConversationSummary[];
+  currentConversationId: string | null;
+  currentProjectId: string | null;
+  currentConversationSaved: boolean;
+  busy: boolean;
+  projectName: string;
+  creatingProject: boolean;
+  projectsLoading: boolean;
+  projectsError: string;
+  conversationsLoading: boolean;
+  conversationsError: string;
+  actionError: string;
+  membershipBusy: boolean;
+  onProjectNameChange: (name: string) => void;
+  onCreateProject: (event: FormEvent<HTMLFormElement>) => void;
+  onRefreshProjects: () => void;
+  onScopeChange: (scope: ConversationScope) => void;
+  onNewConversation: () => void;
+  onOpenConversation: (conversation: ConversationSummary) => void;
+  onMembershipChange: (projectId: string | null) => void;
+  onRefreshConversations: () => void;
+}) {
+  const [projectFormOpen, setProjectFormOpen] = useState(false);
+  const projectId = projectIdForConversationScope(scope);
+  const selectedProject = projects.find((project) => project.id === projectId);
+  const scopeLabel = scope === "ungrouped" ? "Ungrouped" : selectedProject?.name ?? "Project";
+
+  return (
+    <aside className="sidebar">
+      <div className="sidebar-heading">
+        <div className="brand"><span className="brand-mark">L</span>Local-first AI</div>
+        <button className="new-conversation" type="button" onClick={onNewConversation} disabled={busy}>
+          <span aria-hidden="true">+</span> New chat
+        </button>
+      </div>
+      <nav className="scope-navigation" aria-label="Conversation scopes">
+        <button type="button" className={scope === "ungrouped" ? "scope-button selected" : "scope-button"}
+          aria-pressed={scope === "ungrouped"} disabled={busy}
+          onClick={() => onScopeChange("ungrouped")}>Ungrouped</button>
+        <section className="projects-section" aria-labelledby="projects-heading">
+          <div className="sidebar-section-heading">
+            <h2 id="projects-heading">Projects</h2>
+            <button type="button" className="new-project-toggle" aria-expanded={projectFormOpen}
+              onClick={() => setProjectFormOpen((open) => !open)}>
+              {projectFormOpen ? "Cancel" : "+ New project"}
+            </button>
+          </div>
+          {projectFormOpen && <form className="project-create" onSubmit={onCreateProject}>
+            <label className="visually-hidden" htmlFor="new-project-name">New project name</label>
+            <input id="new-project-name" value={projectName} maxLength={80} placeholder="New project name"
+              onChange={(event) => onProjectNameChange(event.target.value)} />
+            <button type="submit" disabled={creatingProject || !projectName.trim()}>
+              {creatingProject ? "Creating..." : "Create"}
+            </button>
+          </form>}
+          {projectsLoading && <span className="navigation-status" role="status">Loading projects...</span>}
+          {projectsError && <p className="error navigation-error" role="alert">{projectsError}</p>}
+          {projectsError && <button className="navigation-retry" type="button" onClick={onRefreshProjects}>Retry projects</button>}
+          <ul className="project-list">
+            {projects.map((project) => {
+              const selectedProjectScope = projectScope(project.id);
+              return <li key={project.id}>
+                <button type="button" className={scope === selectedProjectScope ? "scope-button selected" : "scope-button"}
+                  aria-pressed={scope === selectedProjectScope} disabled={busy}
+                  onClick={() => onScopeChange(selectedProjectScope)}>{project.name}</button>
+              </li>;
+            })}
+          </ul>
+        </section>
+      </nav>
+      <section className="conversation-navigation" aria-label="Conversations">
+        <div className="conversation-list-heading">
+          <div>
+            <strong>Conversations</strong>
+            <small>Scope: {scopeLabel}</small>
+          </div>
+          <button type="button" aria-label="Refresh conversation list" onClick={onRefreshConversations}
+            disabled={conversationsLoading}>Refresh</button>
+        </div>
+        {conversationsLoading && <p className="navigation-status" role="status">Loading conversations...</p>}
+        {conversationsError && <p className="error navigation-error" role="alert">{conversationsError}</p>}
+        {conversationsError && <button className="navigation-retry" type="button" onClick={onRefreshConversations}>Retry conversations</button>}
+        {!conversationsLoading && !conversationsError && conversations.length === 0 &&
+          <p className="navigation-status">No saved conversations in this scope.</p>}
+        <ul className="conversation-list">
+          {conversations.map((conversation) => {
+            const date = new Date(conversation.last_message_at || conversation.created_at);
+            const timestamp = Number.isNaN(date.getTime()) ? conversation.created_at : date.toLocaleString();
+            return <li key={conversation.conversation_id}>
+              <button type="button" className="conversation-item"
+                aria-current={currentConversationId === conversation.conversation_id ? "page" : undefined}
+                disabled={busy || currentConversationId === conversation.conversation_id}
+                onClick={() => onOpenConversation(conversation)}>
+                <span>{timestamp}</span>
+                <small>{conversation.conversation_id.slice(0, 8)}</small>
+              </button>
+            </li>;
+          })}
+        </ul>
+        {currentConversationSaved && <div className="membership-controls">
+          <label htmlFor="current-project">Move to</label>
+          <select id="current-project" value={currentProjectId ?? ""}
+            disabled={!currentConversationId || busy || membershipBusy}
+            onChange={(event) => onMembershipChange(event.target.value || null)}>
+            <option value="">Ungrouped</option>
+            {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+          </select>
+          {membershipBusy && <p className="navigation-status" role="status">Updating membership...</p>}
+        </div>}
+        {actionError && <p className="error navigation-error" role="alert">{actionError}</p>}
+      </section>
+      <div className="sidebar-note">
+        <span className="connection-dot" /> Desktop-only prototype
+        <p>Conversations and memory stay in the existing local application.</p>
+      </div>
+    </aside>
+  );
+}
+
 export default function App() {
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
+  const [currentConversationSaved, setCurrentConversationSaved] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [selectedMemoryKey, setSelectedMemoryKey] = useState<string | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectsError, setProjectsError] = useState("");
+  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [projectRefresh, setProjectRefresh] = useState(0);
+  const [projectName, setProjectName] = useState("");
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [scope, setScope] = useState<ConversationScope>(DEFAULT_CONVERSATION_SCOPE);
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [conversationResultsScope, setConversationResultsScope] = useState<ConversationScope | null>(null);
+  const [conversationsLoading, setConversationsLoading] = useState(true);
+  const [conversationsError, setConversationsError] = useState("");
+  const [conversationRefresh, setConversationRefresh] = useState(0);
+  const [membershipBusy, setMembershipBusy] = useState(false);
+  const [navigationGuard] = useState(() => new SessionNavigationGuard(true));
   const creating = useRef(false);
+
+  const reportBusy = useCallback((operationBusy: boolean) => {
+    navigationGuard.setOperationBusy(operationBusy);
+    setBusy(navigationGuard.isBlocked());
+  }, [navigationGuard]);
+
   useEffect(() => {
     let active = true;
     async function initialize() {
@@ -671,43 +866,195 @@ export default function App() {
         const created = await requestInitialConversation();
         if (active) setConversationId(created.conversation_id);
       } catch (problem) {
-        if (active) { setError(errorText(problem)); setBusy(false); }
+        if (active) {
+          setError(errorText(problem));
+          reportBusy(false);
+        }
       }
     }
     void initialize();
     return () => { active = false; };
-  }, []);
-  async function newConversation() {
-    if (busy || creating.current) return;
+  }, [reportBusy]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadProjects() {
+      setProjectsLoading(true);
+      setProjectsError("");
+      try {
+        const items = await api<Project[]>("/projects");
+        if (active) setProjects(items);
+      } catch (problem) {
+        if (active) setProjectsError(errorText(problem));
+      } finally {
+        if (active) setProjectsLoading(false);
+      }
+    }
+    void loadProjects();
+    return () => { active = false; };
+  }, [projectRefresh]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadConversations() {
+      setConversationsLoading(true);
+      setConversationsError("");
+      const params = new URLSearchParams();
+      const projectId = projectIdForConversationScope(scope);
+      if (projectId === null) {
+        params.set("scope", "ungrouped");
+      } else {
+        params.set("scope", "project");
+        params.set("project_id", projectId);
+      }
+      try {
+        const items = await api<ConversationSummary[]>(`/conversations?${params.toString()}`);
+        if (active) {
+          setConversations(items);
+          setConversationResultsScope(scope);
+        }
+      } catch (problem) {
+        if (active) setConversationsError(errorText(problem));
+      } finally {
+        if (active) setConversationsLoading(false);
+      }
+    }
+    void loadConversations();
+    return () => { active = false; };
+  }, [conversationRefresh, scope]);
+
+  async function createProject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (creatingProject) return;
+    const name = projectName.trim();
+    if (!name || name.length > 80) {
+      setActionError("Project names must be 1-80 characters.");
+      return;
+    }
+    setCreatingProject(true);
+    setActionError("");
+    try {
+      const project = await api<Project>("/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      setProjects((current) => [...current, project].sort((left, right) =>
+        left.name.localeCompare(right.name) || left.id.localeCompare(right.id),
+      ));
+      setProjectName("");
+    } catch (problem) {
+      setActionError(errorText(problem));
+    } finally {
+      setCreatingProject(false);
+    }
+  }
+
+  async function createConversationInScope(targetScope: ConversationScope, scopeSwitch = false) {
+    if (navigationGuard.isBlocked() || creating.current || membershipBusy) return;
+    if (scopeSwitch && targetScope === scope) return;
     creating.current = true;
-    setBusy(true);
+    reportBusy(true);
     setError("");
+    setActionError("");
+    const nextConversation = freshConversationForScope(targetScope);
     try {
       const created = await api<Created>("/conversations", { method: "POST" });
+      if (nextConversation.projectId !== null) {
+        await api(`/conversations/${created.conversation_id}/project`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ project_id: nextConversation.projectId }),
+        });
+      }
+      setScope(nextConversation.scope);
+      setCurrentProjectId(nextConversation.projectId);
+      setCurrentConversationSaved(nextConversation.saved);
       setConversationId(created.conversation_id);
-    } catch (problem) { setError(errorText(problem)); setBusy(false); }
-    finally { creating.current = false; }
+    } catch (problem) {
+      setActionError(errorText(problem));
+      reportBusy(false);
+    } finally {
+      creating.current = false;
+    }
   }
+
+  function selectScope(nextScope: ConversationScope) {
+    if (!isConversationScope(nextScope)) return;
+    void createConversationInScope(nextScope, true);
+  }
+
+  function openConversation(conversation: ConversationSummary) {
+    if (navigationGuard.isBlocked() || membershipBusy || conversation.conversation_id === conversationId) return;
+    setActionError("");
+    reportBusy(true);
+    setCurrentProjectId(conversation.project_id);
+    setCurrentConversationSaved(true);
+    setConversationId(conversation.conversation_id);
+  }
+
+  async function updateMembership(projectId: string | null) {
+    if (!conversationId || !currentConversationSaved || navigationGuard.isBlocked() || membershipBusy) return;
+    setMembershipBusy(true);
+    setActionError("");
+    try {
+      await api(`/conversations/${conversationId}/project`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ project_id: projectId }),
+      });
+      setCurrentProjectId(projectId);
+      setConversationRefresh((current) => current + 1);
+    } catch (problem) {
+      setActionError(errorText(problem));
+    } finally {
+      setMembershipBusy(false);
+    }
+  }
+
+  const refreshVisibleConversations = useCallback(() => {
+    setConversationRefresh((current) => current + 1);
+  }, []);
+  const visibleConversations = conversationResultsScope === scope ? conversations : [];
+
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand"><span className="brand-mark">L</span>Local-first AI</div>
-        <button className="new-conversation" onClick={() => void newConversation()} disabled={busy}>
-          <span aria-hidden="true">＋</span> New conversation
-        </button>
-        <div className="sidebar-note">
-          <span className="connection-dot" /> Desktop-only prototype
-          <p>Conversations and memory stay in the existing local application.</p>
-          <p>Select memory explicitly. Conversation browsing and deletion are not included yet.</p>
-        </div>
-      </aside>
+      <ProjectNavigation
+        projects={projects}
+        scope={scope}
+        conversations={visibleConversations}
+        currentConversationId={conversationId}
+        currentProjectId={currentProjectId}
+        currentConversationSaved={currentConversationSaved}
+        busy={busy || membershipBusy}
+        projectName={projectName}
+        creatingProject={creatingProject}
+        projectsLoading={projectsLoading}
+        projectsError={projectsError}
+        conversationsLoading={conversationsLoading}
+        conversationsError={conversationsError}
+        actionError={actionError}
+        membershipBusy={membershipBusy}
+        onProjectNameChange={setProjectName}
+        onCreateProject={(event) => void createProject(event)}
+        onRefreshProjects={() => setProjectRefresh((current) => current + 1)}
+        onScopeChange={selectScope}
+        onNewConversation={() => void createConversationInScope(scope)}
+        onOpenConversation={openConversation}
+        onMembershipChange={(projectId) => void updateMembership(projectId)}
+        onRefreshConversations={refreshVisibleConversations}
+      />
       <main className="main-panel">
         <header className="topbar"><span>Personal workspace</span><span className="topbar-badge">Local inference</span></header>
         <MemoryPanel selectedKey={selectedMemoryKey} onSelect={setSelectedMemoryKey} disabled={busy} />
         {error && <p className="app-error" role="alert">{error}</p>}
         {conversationId ? <ChatSession key={conversationId} conversationId={conversationId}
-          onBusyChange={setBusy} selectedMemoryKey={selectedMemoryKey} /> :
-          !error ? <div className="loading">Opening workspace…</div> : null}
+          onBusyChange={reportBusy} selectedMemoryKey={selectedMemoryKey}
+          navigationGuard={navigationGuard} onConversationSaved={() => {
+            setCurrentConversationSaved(true);
+            refreshVisibleConversations();
+          }} /> :
+          !error ? <div className="loading">Opening workspace...</div> : null}
       </main>
     </div>
   );
