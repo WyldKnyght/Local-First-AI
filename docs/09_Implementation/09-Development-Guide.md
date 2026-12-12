@@ -1,7 +1,7 @@
 # Development Guide
 
 Status: Draft
-Evidence basis: read from `requirements.txt`, `frontend/package.json`, `.gitignore` and the committed code on the `draft` branch at commit f5b9d3600b3444306b679f1ed6d92127c00c9f6a. Tool versions and the line-ending setting are from command output supplied by the owner on 2026-12-12. Setup commands not previously recorded in the repository are standard commands and have not been executed for this document.
+Evidence basis: read from `requirements.txt`, `frontend/package.json`, `.gitignore` and the committed code on the `draft` branch at commit f5b9d3600b3444306b679f1ed6d92127c00c9f6a. Tool versions, the line-ending setting and the Node test command result are from command output supplied by the owner on 2026-12-12. Setup commands not previously recorded in the repository are standard commands and have not been executed for this document.
 Owner: Project maintainer
 
 ## Purpose
@@ -78,13 +78,19 @@ Backend tests, from the repository root:
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p test*.py -v
 ```
 
+Navigation-guard tests, from the repository root. No script for them is defined in `package.json`. The command ran correctly on Node v24.18.0:
+
+```powershell
+node --test frontend/tests/sessionNavigation.test.mjs
+```
+
 Whitespace check before committing:
 
 ```powershell
 git diff --check
 ```
 
-Results of these checks and of the navigation-guard Node tests are recorded in the Validation Log. The navigation-guard test file is `frontend/tests/sessionNavigation.test.mjs`. The command for running it is not defined in `package.json` and is not recorded here.
+Results of these checks are recorded in the Validation Log.
 
 ## Branches and tags
 

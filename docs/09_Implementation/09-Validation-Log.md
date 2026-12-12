@@ -1,7 +1,7 @@
 # Validation Log
 
 Status: Draft
-Evidence basis: carried forward from the earlier Frontend Integration Guide and Project Status as committed on the `draft` branch, the commit message of f5b9d36, and the code review recorded below. No entry was re-run for this document. Frontend source and test source were not read in full.
+Evidence basis: carried forward from the earlier Frontend Integration Guide and Project Status as committed on the `draft` branch, the commit message of f5b9d36, command output supplied by the owner on 2026-12-12, and the code review recorded below. Earlier entries were not re-run for this document. Frontend source and test source were not read in full.
 Owner: Project maintainer
 
 ## Authority statement
@@ -12,7 +12,7 @@ It does not own how to run checks (see the Development Guide), application behav
 
 ## How to read this log
 
-Evidence labels are defined in Documentation Governance. No command output or screenshots are stored in the repository, so every entry is Reported or Read. None is Verified.
+Evidence labels are defined in Documentation Governance. No command output or screenshots are stored in the repository. Entries are Reported or Read unless marked Verified, which means the owner supplied the command output in the working session.
 
 - Browser acceptance results were reported by the owner.
 - Local check results are reported passes of commands. The output was not retained.
@@ -89,10 +89,13 @@ Reported local checks only: lint passed, the frontend build passed with a nonfat
 
 The commit message of f5b9d36 reports that 35 backend tests passed using `python -m unittest discover -s tests -p test*.py`. The same message records that the browser acceptance pass had not been run on any version and that the frontend had not been updated for deferred creation. The output was not retained.
 
+### 2026-12-12 Navigation-guard Node tests (Verified)
+
+The owner ran `node --test frontend/tests/sessionNavigation.test.mjs` from the repository root on Node v24.18.0, on the `draft` branch at 9048fe9, which has no code changes since f5b9d36. The supplied output shows 9 tests run, 9 passed, 0 failed and 0 skipped. The nine are five navigation-guard tests and four scope tests (default scope, membership, scope validity and fresh conversation). They cover the guard and scope helper functions only, not components or browser behavior. The output is not stored in the repository.
+
 ## No validation result recorded
 
 - Deferred conversation creation in a browser. Backend tests are reported passing, and the frontend does not use deferred creation yet.
 - Project, saved-conversation navigation and filter isolation behavior in a browser.
-- The four scope tests in the navigation-guard test file: default scope, membership, scope validity and fresh conversation.
 - Backend restore. See the restore test record in Data and Recovery.
 - Access from other devices on the network.
