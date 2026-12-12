@@ -2,7 +2,7 @@
 
 Status: Draft
 Evidence basis: read from committed code on the `draft` branch at commit f5b9d3600b3444306b679f1ed6d92127c00c9f6a through GitHub. The code was read, not executed. Frontend source and test source were not read.
-Owner: Craig
+Owner: Project maintainer
 
 ## Purpose
 
@@ -10,7 +10,7 @@ Describes how the localhost prototype is built, as shown by its code. It is the 
 
 ## Does not own
 
-- Startup, stop, build and test commands: see the Development Guide.
+- Setup, startup, stop, build and test commands: see the Development Guide.
 - Test results and acceptance evidence: see the Validation Log.
 - Current status, checkpoints and known limitations: see Project Status.
 - Database location, backup and restore: see Data and Recovery.
@@ -82,7 +82,7 @@ The request registry is in memory and single-process. It keeps terminal outcomes
 
 ## Data model
 
-Database file: `data/local-first-ai.sqlite3` under the repository root. Foreign keys are enabled.
+Database location, backup and restore: see Data and Recovery. Foreign keys are enabled.
 
 | Table | Fields |
 |---|---|
