@@ -83,12 +83,12 @@ Whitespace check before committing:
 git diff --check
 ```
 
-The backend tests are reported to use temporary databases. A set of Node tests for the navigation guard is reported in Project Status; its command is not defined in `package.json` and is not recorded here.
+Results of these checks and of the navigation-guard Node tests are recorded in the Validation Log. The command for the navigation-guard Node tests is not defined in `package.json` and is not recorded here.
 
 ## Branches and tags
 
 - `main` is the known-good state. `draft` is the validation branch where work is reviewed before it is merged to `main`.
-- Source checkpoints are Git tags. They protect source code only, not application data; see Data and Recovery.
+- Source checkpoints are Git tags. The list is in Project Status, and what they do not protect is in Data and Recovery.
 
 ## If a step fails
 

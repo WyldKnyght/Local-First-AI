@@ -12,7 +12,7 @@ It does not own the backend, endpoints, request protocol or data model (see the 
 
 ## Interface
 
-The React interface is built with assistant-ui primitives and an external-store adapter. Package versions are recorded in `frontend/package.json`. During development it is served by the Vite development server. The backend root path serves a separate, older non-streaming page.
+The React interface is built with assistant-ui primitives and an external-store adapter. Package versions are recorded in `frontend/package.json`. During development it is served by the Vite development server.
 
 ## Startup
 
@@ -28,7 +28,7 @@ The pending user message and generated text are shown separately from saved hist
 
 ## Errors and interruption
 
-On an error or an unconfirmed disconnect, the interface keeps the provisional exchange, blocks sending, and requires a successful saved-history refresh before a retry. Terminal events must include the request ID, and the interface rejects any that do not.
+On an error or an unconfirmed disconnect, the interface keeps the provisional exchange, blocks sending, and requires a successful saved-history refresh before a retry. The interface rejects a terminal event that has no request ID. The event format is in the Prototype Reference.
 
 ## Cancellation
 

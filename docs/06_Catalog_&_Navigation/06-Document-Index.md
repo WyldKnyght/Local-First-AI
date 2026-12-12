@@ -14,6 +14,7 @@ It does not define concepts or document content. Concept ownership is in the Con
 
 | Title | Path | Layer | Concern | Status |
 |---|---|---|---|---|
+| Engineering Principles | `docs/00_Foundation/00-Engineering-Principles.md` | 00 | Design principles for code and documents | Draft |
 | Documentation Governance | `docs/00_Foundation/00-Documentation-Governance.md` | 00 | Rules for documents | Draft |
 | Prototype Reference | `docs/02_Architecture/02-Prototype-Reference.md` | 02 | How the backend is built | Draft |
 | Frontend Behavior | `docs/02_Architecture/02-Frontend-Behavior.md` | 02 | How the browser interface behaves | Draft |

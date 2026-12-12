@@ -16,14 +16,13 @@ This document is the single source for:
 - ownership of concepts and how ownership changes
 - what may and may not be published in this repository
 
-It does not define application behavior, commands, recovery procedures, project status or any concept owned by another document.
+It does not define application behavior, commands, recovery procedures, project status, the design principles (see Engineering Principles) or any concept owned by another document.
 
 ## Principles
 
-1. One concept has one definition and one owning document. Every other document points to the owner and does not restate it.
-2. Each document has one concern and states what it does not own.
-3. Repository content and command output outrank recollection or earlier conclusions. A document that conflicts with current code is wrong until corrected.
-4. A claim says how it is known (see Evidence labels). Reading code is not running it, and implemented is not validated.
+1. Documents follow the Engineering Principles. The rules below are how those principles are applied to documents.
+2. Repository content and command output outrank recollection or earlier conclusions. A document that conflicts with current code is wrong until corrected.
+3. A claim says how it is known (see Evidence labels). Reading code is not running it, and implemented is not validated.
 
 ## Layers and folders
 
@@ -36,7 +35,7 @@ Documents live under `docs/` in numbered layers. Numbers are stable. Layers are 
 | `06_Catalog_&_Navigation` | Document index and concept dictionary. Navigation only, never definitions of other documents' content |
 | `09_Implementation` | How to set up, run, check, validate and recover the application |
 
-Root-level files (`README.md`, `PROJECT_STATUS.md`, `FRONTEND_INTEGRATION_README.md`) remain in place until the Document Index assigns each to a layer.
+Root-level files remain at the repository root where the Document Index lists them.
 
 ## File naming
 
@@ -84,7 +83,7 @@ A document states which label applies to a claim when the difference matters. Te
 
 ## Ownership and change control
 
-The Concept Dictionary records each concept, its definition and its one owning document.
+The Concept Dictionary records each concept, its scope and its one owning document. One concept has one owner. Other documents point to the owner and do not restate it.
 
 Change types:
 
@@ -114,8 +113,8 @@ Command examples use placeholders such as `<repo-root>`. Working documents are k
 
 ## Review check before commit
 
-- The document has one concern and names what it does not own.
+- The document passes the four questions in Engineering Principles.
+- The document names what it does not own.
 - The header is complete and the status is correct.
-- No definition is repeated from another document.
 - References use titles or stable relative paths.
 - The publication boundary has been checked.

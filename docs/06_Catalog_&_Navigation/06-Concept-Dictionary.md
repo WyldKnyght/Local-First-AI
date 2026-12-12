@@ -8,13 +8,7 @@ Owner: Project maintainer
 
 This document is the single source for which document owns each concept. It records the owner and the scope the owner covers.
 
-It does not define concepts. The definition and detail are in the owning document. It does not own the document register (see the Document Index) or the rules for changing ownership (see Documentation Governance).
-
-## Ownership rules
-
-- One concept has one owning document.
-- Other documents may mention a concept but must not redefine it. They point to the owner.
-- An ownership change follows the change control in Documentation Governance and updates the Document Index in the same commit.
+It does not define concepts. The definition and detail are in the owning document. It does not own the document register (see the Document Index) or the ownership rules and change control (see Documentation Governance).
 
 ## Application behavior
 
@@ -44,7 +38,7 @@ It does not define concepts. The definition and detail are in the owning documen
 | Concept | Owner | Scope covered by the owner |
 |---|---|---|
 | Database location | Data and Recovery | Where application data lives |
-| Backup | Data and Recovery | Backup command and storage rules |
+| Backup | Data and Recovery | Backup command, storage rules, what source checkpoints do not protect |
 | Restore and restore test record | Data and Recovery | Restore steps, verification, test history |
 
 ## Status and evidence
@@ -55,14 +49,15 @@ It does not define concepts. The definition and detail are in the owning documen
 | Source checkpoint | Project Status | Tags and commit IDs |
 | Test and acceptance results | Validation Log | Dated results and their evidence level |
 
-## Documentation
+## Documentation and principles
 
 | Concept | Owner | Scope covered by the owner |
 |---|---|---|
+| Design principles | Engineering Principles | SOLID, clean code, cohesion, coupling, separation of concerns, DRY, and their use on code and documents |
 | Document layer, file naming and header | Documentation Governance | Folder layers, naming pattern, header fields |
 | Status value and evidence label | Documentation Governance | Allowed values and meanings |
 | Reference rule | Documentation Governance | How documents refer to each other |
 | Publication boundary | Documentation Governance | What may be published in this repository |
-| Ownership change control | Documentation Governance | Create, expand, transfer, retire |
+| Ownership rules and change control | Documentation Governance | One owner per concept; create, expand, transfer, retire |
 | Concept ownership record | Concept Dictionary | This document |
 | Document register | Document Index | Titles, paths, layers, status |

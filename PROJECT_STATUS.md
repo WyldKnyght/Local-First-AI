@@ -36,13 +36,12 @@ Tasks, shared project context, search, attachments, voice, model selection, auth
 - The `num_predict` limit bounds output, and some longer answers ended mid-sentence. This is a plausible cause, not a diagnosis.
 - Cancellation and status coordination is in memory and single-process. A backend restart loses active and retained request state.
 - Closing the upstream connection does not guarantee that Ollama stopped computing.
-- No database backup and restore has been demonstrated. A source checkpoint is not a database backup.
+- Whether backup and restore has been demonstrated is recorded in Data and Recovery.
 - Features and changes with no recorded validation are listed in the Validation Log.
-- The Development Guide does not record required Python or Node versions, and the command for the navigation-guard Node tests is not defined in `package.json`.
 
 ## Source checkpoints
 
-Checkpoints are Git tags and protect source code only.
+Checkpoints are Git tags. What they do not protect is described in Data and Recovery.
 
 | Date | Checkpoint | Tag | Commit |
 |---|---|---|---|
