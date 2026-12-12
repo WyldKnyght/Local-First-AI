@@ -28,6 +28,14 @@ export function freshConversationForScope(scope: ConversationScope): {
   };
 }
 
+export function history404ForUnsavedConversation(conversationSaved: boolean, status: number): boolean {
+  return !conversationSaved && status === 404;
+}
+
+export function firstStreamProjectId(conversationSaved: boolean, projectId: string | null): string | null | undefined {
+  return conversationSaved ? undefined : projectId;
+}
+
 export class SessionNavigationGuard {
   private historyReconciliationRequired = false;
 

@@ -3,6 +3,8 @@ import test from "node:test";
 
 import {
   DEFAULT_CONVERSATION_SCOPE,
+  firstStreamProjectId,
+  history404ForUnsavedConversation,
   freshConversationForScope,
   isConversationScope,
   projectIdForConversationScope,
@@ -85,4 +87,16 @@ test("active, unknown, and failed status lookups remain blocked as unresolved ac
     guard.setOperationBusy(true);
     assert.equal(guard.isBlocked(), true, status);
   }
+});
+
+test("unsaved history 404 is empty while saved history 404 remains an error", () => {
+  assert.equal(history404ForUnsavedConversation(false, 404), true);
+  assert.equal(history404ForUnsavedConversation(true, 404), false);
+  assert.equal(history404ForUnsavedConversation(false, 200), false);
+});
+
+test("first stream sends project only for unsaved conversations", () => {
+  assert.equal(firstStreamProjectId(false, null), null);
+  assert.equal(firstStreamProjectId(false, "project-id"), "project-id");
+  assert.equal(firstStreamProjectId(true, "project-id"), undefined);
 });

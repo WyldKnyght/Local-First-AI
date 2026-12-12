@@ -12,6 +12,8 @@ import {
   isConversationScope,
   projectIdForConversationScope,
   projectScope,
+  firstStreamProjectId,
+  history404ForUnsavedConversation,
   SessionNavigationGuard,
 } from "./sessionNavigation";
 import type { ConversationScope } from "./sessionNavigation";
@@ -23,7 +25,6 @@ type StoredMessage = {
   created_at: string;
 };
 type Conversation = { conversation_id: string; messages: StoredMessage[] };
-type Created = { conversation_id: string };
 type Project = { id: string; name: string; created_at: string };
 type ConversationSummary = {
   conversation_id: string;
@@ -76,16 +77,17 @@ type PendingExchange = {
   assistant: PendingMessage;
   status: "streaming" | "stopping" | "unknown" | "failed" | "confirmed" | "cancelled";
 };
-let initialConversationRequest: Promise<Created> | null = null;
 
-function requestInitialConversation(): Promise<Created> {
-  if (initialConversationRequest === null) {
-    initialConversationRequest = api<Created>("/conversations", { method: "POST" });
+class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
   }
-  return initialConversationRequest;
 }
-
-async function responseError(response: Response): Promise<Error> {
+async function responseError(response: Response): Promise<ApiError> {
   let detail = `Request failed (${response.status}).`;
   try {
     const body: unknown = await response.json();
@@ -94,7 +96,7 @@ async function responseError(response: Response): Promise<Error> {
       detail = body.detail;
     }
   } catch { /* Proxy failures may return non-JSON content. */ }
-  return new Error(detail);
+  return new ApiError(response.status, detail);
 }
 async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`/api${path}`, options);
@@ -162,6 +164,8 @@ async function streamChat(
   message: string,
   memoryKey: string | null,
   controller: AbortController,
+  projectId: string | null,
+  includeProject: boolean,
   onRegistered: () => void,
   onText: (text: string) => void,
 ): Promise<StreamOutcome> {
@@ -173,6 +177,7 @@ async function streamChat(
       request_id: requestId,
       message,
       memory_key: memoryKey,
+      ...(includeProject ? { project_id: firstStreamProjectId(false, projectId) } : {}),
     }),
     signal: controller.signal,
   });
@@ -383,8 +388,10 @@ function AssistantMessage() {
     <div className="assistant-text"><MessagePrimitive.Parts /></div>
   </MessagePrimitive.Root>;
 }
-function ChatSession({ conversationId, onBusyChange, selectedMemoryKey, navigationGuard, onConversationSaved }: {
+function ChatSession({ conversationId, conversationSaved, projectId, onBusyChange, selectedMemoryKey, navigationGuard, onConversationSaved }: {
   conversationId: string;
+  conversationSaved: boolean;
+  projectId: string | null;
   onBusyChange: (busy: boolean) => void;
   selectedMemoryKey: string | null;
   navigationGuard: SessionNavigationGuard;
@@ -408,12 +415,22 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey, navigati
   }, [navigationGuard, onBusyChange]);
 
   const reconcileHistory = useCallback(async () => {
-    const data = await navigationGuard.reconcile(() =>
-      api<Conversation>(`/conversations/${conversationId}`),
-    );
+    let loadedSavedConversation = true;
+    const data = await navigationGuard.reconcile(async () => {
+      try {
+        return await api<Conversation>(`/conversations/${conversationId}`);
+      } catch (problem) {
+        if (problem instanceof ApiError && history404ForUnsavedConversation(conversationSaved, problem.status)) {
+          loadedSavedConversation = false;
+          return { conversation_id: conversationId, messages: [] };
+        }
+        throw problem;
+      }
+    });
     setMessages(data.messages);
     setLoadFailed(false);
-  }, [conversationId, navigationGuard]);
+    if (loadedSavedConversation && !conversationSaved) onConversationSaved();
+  }, [conversationId, conversationSaved, navigationGuard, onConversationSaved]);
 
   const applyTerminalOutcome = useCallback(async (session: ActiveStream, outcome: StreamOutcome) => {
     if (outcome.request_id !== session.requestId || !isTerminalOutcome(outcome) || session.terminalHandled) return;
@@ -551,6 +568,15 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey, navigati
   useEffect(() => {
     let active = true;
     async function load() {
+      if (!conversationSaved) {
+        if (active) {
+          setMessages([]);
+          setLoadFailed(false);
+          setLoading(false);
+          reportBusy(false);
+        }
+        return;
+      }
       try {
         const data = await api<Conversation>(`/conversations/${conversationId}`);
         if (active) setMessages(data.messages);
@@ -565,7 +591,7 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey, navigati
     }
     void load();
     return () => { active = false; };
-  }, [conversationId, reportBusy]);
+  }, [conversationId, conversationSaved, reportBusy]);
 
   const onNew = useCallback(async (message: AppendMessage) => {
     const text = message.content.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n").trim();
@@ -593,7 +619,7 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey, navigati
     setRunning(true);
     reportBusy(true);
     try {
-      const outcome = await streamChat(conversationId, requestId, text, selectedMemoryKey, session.controller, () => {
+      const outcome = await streamChat(conversationId, requestId, text, selectedMemoryKey, session.controller, projectId, !conversationSaved, () => {
         session.registered = true;
         setStreamRegistered(true);
       }, (chunk) => {
@@ -614,7 +640,7 @@ function ChatSession({ conversationId, onBusyChange, selectedMemoryKey, navigati
         reportBusy(true);
       }
     }
-  }, [applyTerminalOutcome, conversationId, loading, loadFailed, reportBusy, pending, selectedMemoryKey]);
+  }, [applyTerminalOutcome, conversationId, conversationSaved, loading, loadFailed, projectId, reportBusy, pending, selectedMemoryKey]);
 
   const displayMessages: (StoredMessage | PendingMessage)[] = [
     ...messages,
@@ -831,10 +857,10 @@ function ProjectNavigation({
 }
 
 export default function App() {
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(() => crypto.randomUUID());
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(null);
   const [currentConversationSaved, setCurrentConversationSaved] = useState(false);
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [selectedMemoryKey, setSelectedMemoryKey] = useState<string | null>(null);
@@ -851,30 +877,13 @@ export default function App() {
   const [conversationsError, setConversationsError] = useState("");
   const [conversationRefresh, setConversationRefresh] = useState(0);
   const [membershipBusy, setMembershipBusy] = useState(false);
-  const [navigationGuard] = useState(() => new SessionNavigationGuard(true));
+  const [navigationGuard] = useState(() => new SessionNavigationGuard(false));
   const creating = useRef(false);
 
   const reportBusy = useCallback((operationBusy: boolean) => {
     navigationGuard.setOperationBusy(operationBusy);
     setBusy(navigationGuard.isBlocked());
   }, [navigationGuard]);
-
-  useEffect(() => {
-    let active = true;
-    async function initialize() {
-      try {
-        const created = await requestInitialConversation();
-        if (active) setConversationId(created.conversation_id);
-      } catch (problem) {
-        if (active) {
-          setError(errorText(problem));
-          reportBusy(false);
-        }
-      }
-    }
-    void initialize();
-    return () => { active = false; };
-  }, [reportBusy]);
 
   useEffect(() => {
     let active = true;
@@ -958,25 +967,12 @@ export default function App() {
     setError("");
     setActionError("");
     const nextConversation = freshConversationForScope(targetScope);
-    try {
-      const created = await api<Created>("/conversations", { method: "POST" });
-      if (nextConversation.projectId !== null) {
-        await api(`/conversations/${created.conversation_id}/project`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ project_id: nextConversation.projectId }),
-        });
-      }
-      setScope(nextConversation.scope);
-      setCurrentProjectId(nextConversation.projectId);
-      setCurrentConversationSaved(nextConversation.saved);
-      setConversationId(created.conversation_id);
-    } catch (problem) {
-      setActionError(errorText(problem));
-      reportBusy(false);
-    } finally {
-      creating.current = false;
-    }
+    setScope(nextConversation.scope);
+    setCurrentProjectId(nextConversation.projectId);
+    setCurrentConversationSaved(false);
+    setConversationId(crypto.randomUUID());
+    reportBusy(false);
+    creating.current = false;
   }
 
   function selectScope(nextScope: ConversationScope) {
@@ -1049,6 +1045,7 @@ export default function App() {
         <MemoryPanel selectedKey={selectedMemoryKey} onSelect={setSelectedMemoryKey} disabled={busy} />
         {error && <p className="app-error" role="alert">{error}</p>}
         {conversationId ? <ChatSession key={conversationId} conversationId={conversationId}
+          conversationSaved={currentConversationSaved} projectId={currentProjectId}
           onBusyChange={reportBusy} selectedMemoryKey={selectedMemoryKey}
           navigationGuard={navigationGuard} onConversationSaved={() => {
             setCurrentConversationSaved(true);
