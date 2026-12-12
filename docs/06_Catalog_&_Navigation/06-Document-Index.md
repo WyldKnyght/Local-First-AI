@@ -1,7 +1,7 @@
 # Document Index
 
 Status: Draft
-Evidence basis: the repository contents on the `draft` branch at commit f7acdaaeddacb8d9882fcd2adbe88a74002f5116, read through GitHub. Root documents were read earlier in the same branch history and have not been aligned to Documentation Governance.
+Evidence basis: the repository contents on the `draft` branch at the commit that adds this version. Documents were read through GitHub.
 Owner: Project maintainer
 
 ## Authority statement
@@ -15,28 +15,26 @@ It does not define concepts or document content. Concept ownership is in the Con
 | Title | Path | Layer | Concern | Status |
 |---|---|---|---|---|
 | Documentation Governance | `docs/00_Foundation/00-Documentation-Governance.md` | 00 | Rules for documents | Draft |
-| Prototype Reference | `docs/02_Architecture/02-Prototype-Reference.md` | 02 | How the application is built | Draft |
+| Prototype Reference | `docs/02_Architecture/02-Prototype-Reference.md` | 02 | How the backend is built | Draft |
+| Frontend Behavior | `docs/02_Architecture/02-Frontend-Behavior.md` | 02 | How the browser interface behaves | Draft |
 | Concept Dictionary | `docs/06_Catalog_&_Navigation/06-Concept-Dictionary.md` | 06 | Which document owns each concept | Draft |
 | Document Index | `docs/06_Catalog_&_Navigation/06-Document-Index.md` | 06 | Document register | Draft |
 | Development Guide | `docs/09_Implementation/09-Development-Guide.md` | 09 | Setup, run and checks | Draft |
 | Data and Recovery | `docs/09_Implementation/09-Data-and-Recovery.md` | 09 | Data location, backup and restore | Draft |
+| Validation Log | `docs/09_Implementation/09-Validation-Log.md` | 09 | Dated test and acceptance results | Draft |
 
 ## Root documents
 
-These documents are outside the layers. They have no Governance header yet.
+These documents stay at the repository root.
 
 | Title | Path | Concern | Status |
 |---|---|---|---|
-| README | `README.md` | Entry point to the repository | Not yet aligned |
-| Project Status | `PROJECT_STATUS.md` | Current state, checkpoints and limitations | Not yet aligned |
-| Frontend Integration Guide | `FRONTEND_INTEGRATION_README.md` | Dated integration and validation records | Not yet aligned. Mixed concerns |
-
-## Documents not yet created
-
-| Title | Intended layer | Concern |
-|---|---|---|
-| Validation Log | 09 | Dated test and acceptance results |
+| README | `README.md` | Entry point to the repository | Draft |
+| Project Status | `PROJECT_STATUS.md` | Current capabilities, limitations and checkpoints | Draft |
+| Frontend Integration Guide | `FRONTEND_INTEGRATION_README.md` | Replaced by the documents named in its text | Superseded |
 
 ## Rename and supersession record
 
-None recorded.
+| Document | Change | Successors |
+|---|---|---|
+| Frontend Integration Guide | Superseded. Its text is replaced by a pointer. Earlier content is in Git history | Development Guide, Prototype Reference, Frontend Behavior, Validation Log, Project Status |

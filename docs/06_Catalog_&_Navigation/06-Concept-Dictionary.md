@@ -29,6 +29,7 @@ It does not define concepts. The definition and detail are in the owning documen
 | Streaming request | Prototype Reference | Request ID, events, cancellation, status and outcomes |
 | Endpoint | Prototype Reference | Paths, methods, request limits |
 | Application data model | Prototype Reference | Tables, fields, indexes, startup changes |
+| Frontend behavior | Frontend Behavior | Startup, streamed display, errors, cancellation, navigation guard, sidebar, memory selection |
 
 ## Operation
 
@@ -54,8 +55,6 @@ It does not define concepts. The definition and detail are in the owning documen
 | Source checkpoint | Project Status | Tags and commit IDs |
 | Test and acceptance results | Validation Log | Dated results and their evidence level |
 
-The Validation Log does not exist yet. Until it is created, test and acceptance results are recorded in the Frontend Integration Guide, which holds this ownership on a transitional basis.
-
 ## Documentation
 
 | Concept | Owner | Scope covered by the owner |
@@ -67,13 +66,3 @@ The Validation Log does not exist yet. Until it is created, test and acceptance 
 | Ownership change control | Documentation Governance | Create, expand, transfer, retire |
 | Concept ownership record | Concept Dictionary | This document |
 | Document register | Document Index | Titles, paths, layers, status |
-
-## Transitional ownership
-
-Some root documents still repeat content that now has an owner. Until the repetition is removed, the owner named above prevails.
-
-| Repeated content | Where it is still repeated | Owner |
-|---|---|---|
-| Startup commands | Project Status, Frontend Integration Guide | Development Guide |
-| Streaming and cancellation protocol | Frontend Integration Guide | Prototype Reference |
-| Test and acceptance results | Project Status (summary), Frontend Integration Guide | Validation Log |
